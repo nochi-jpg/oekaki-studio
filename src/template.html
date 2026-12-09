@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Oekaki-Studio（おえかきすたじお）</title>
+<meta name="description" content="子ども向けのお絵かきアプリ。レイヤー・乗算・クリッピング・とうめいPNG書き出し。">
+<style>/*CSS*/</style>
+</head>
+<body>
+<div id="app">
+  <header id="topbar" class="glass">
+    <div class="tb-group" id="tbLeft"></div>
+    <div class="tb-title"><span class="logo">Oekaki<span class="logo-dot"></span>Studio</span><span id="docName" class="doc-name"></span></div>
+    <div class="tb-group" id="tbRight"></div>
+  </header>
+  <aside id="leftbar" class="glass">
+    <div id="tools" class="toolgrid"></div>
+    <div id="quick"></div>
+  </aside>
+  <main id="stagewrap">
+    <canvas id="stage"></canvas>
+    <div id="status" class="glass"></div>
+    <div id="toast"></div>
+    <div id="ctxbar" class="glass"></div>
+    <div id="refwin" class="glass" hidden></div>
+  </main>
+  <aside id="rightbar" class="glass">
+    <nav id="tabs" class="seg seg-tabs"></nav>
+    <div id="pages"></div>
+  </aside>
+  <div id="modal" hidden></div>
+  <div id="tut" hidden></div>
+  <input type="file" id="fileImg" accept="image/*" hidden>
+  <input type="file" id="fileProj" accept=".oekaki,application/json" hidden>
+</div>
+<script>/*JS*/</script>
+</body>
+</html>
