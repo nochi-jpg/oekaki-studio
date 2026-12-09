@@ -350,8 +350,7 @@ UI.buildLayerPage = function () {
   btn('plus', 'ついか', OS.addLayer, 'lAdd');
   if (!beg) btn('dup', 'コピー', OS.dupLayer, 'lDup');
   btn('trash', 'けす', () => { const L = OS.cur(); const empty = !OS.util.opaqueBounds(L.canvas); if (empty) OS.delLayer(); else UI.confirm('レイヤーをけす', `「${L.name}」をけしますか？（もどすで元にもどせます）`, 'けす', OS.delLayer); }, 'lDel');
-  if (!beg) { btn('up', 'うえへ', () => OS.moveLayer(1), 'lUp'); btn('down', 'したへ', () => OS.moveLayer(-1), 'lDown'); btn('merge', 'けつごう', OS.mergeDown, 'lMerge'); }
-  if (!beg) btn('pen', 'なまえ', () => UI.renameLayer(), 'lRen');
+  if (!beg) { btn('pen', 'なまえ', () => UI.renameLayer(), 'lRen'); btn('up', 'うえへ', () => OS.moveLayer(1), 'lUp'); btn('down', 'したへ', () => OS.moveLayer(-1), 'lDown'); btn('merge', 'けつごう', OS.mergeDown, 'lMerge'); }
   btn('gear', 'せってい', () => { UI.lsettings = true; UI.buildLayerPage(); OS.ev.emit('layer:settings'); }, 'lSet');
   bar.style.gridTemplateColumns = `repeat(${Math.min(4, bar.children.length)},1fr)`;
   UI.renderLayers();

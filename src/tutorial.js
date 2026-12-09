@@ -86,6 +86,7 @@
   /* ---- 開始と終了 ---- */
   T.start = function (idx) {
     const ch = T.CHAPTERS[idx]; if (!ch) return;
+    if (T.active) T.end(false, true); // れんしゅう中に別の章をはじめても、もとの絵にもどれるように
     UI.closeModal(); UI.closePop();
     if (OS.S.xf) OS.commitXf(); if (OS.polyDraft) OS.polyCancel();
     const S = OS.S;
@@ -100,7 +101,7 @@
     T.go(0);
     window.addEventListener('resize', T.place);
   };
-  T.end = function (completed) {
+  T.end = function (completed, quiet) {
     const a = T.active; if (!a) return;
     if (T.off) T.off(); T.off = null; clearTimeout(T.timer);
     if (OS.S.xf) OS.cancelXf(); if (OS.polyDraft) OS.polyCancel(); OS.S.stroke = null; OS.pickPanel = false;
@@ -115,6 +116,7 @@
     T.active = null; $('#tut').hidden = true; $('#tut').innerHTML = ''; window.removeEventListener('resize', T.place);
     UI.refreshMode(); UI.afterDocChange(); OS.dirtyAll(); OS.needScreen = true; UI.saveSettings();
     if (completed) { setCleared(a.ch.id); UI.openHelp(); OS.toast('「' + a.ch.title + '」クリア！'); }
+    else if (!quiet) OS.toast('チュートリアルをやめました。もとの絵にもどります');
     OS.ev.emit('tut:end', { id: a.ch.id, completed });
   };
   T.go = function (i) {
