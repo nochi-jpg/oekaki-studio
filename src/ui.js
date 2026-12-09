@@ -182,12 +182,16 @@ UI.buildTools = function () {
   const g = $('#tools'); g.innerHTML = '';
   OS.TOOL_ORDER.filter(t => OS.feat(t)).forEach(t => {
     const T = OS.TOOLS[t]; const b = el(`<button class="tool" data-tool="${t}" title="${esc(T.name)}">${OS.icon(T.icon)}<span class="lbl">${esc(T.name === 'しかくせんたく' ? 'しかく' : T.name)}</span></button>`);
-    b.addEventListener('click', () => { OS.setTool(t); flash(b); if (innerWidth <= 900) { } });
+    b.addEventListener('click', () => {
+      if (OS.S.tool === t) { if (UI.brushPopOpen()) UI.closeFloat('brushPop'); else UI.openBrushPop(); }
+      else OS.setTool(t);
+      flash(b);
+    });
     g.appendChild(b);
   });
   UI.syncTools(); UI.buildQuick();
 };
-UI.syncTools = function () { $$('#tools .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === OS.S.tool)); };
+UI.syncTools = function () { $$('#tools .tool').forEach(b => { b.classList.toggle('on', b.dataset.tool === OS.S.tool); b.classList.toggle('open', b.dataset.tool === OS.S.tool && UI.brushPopOpen()); }); };
 UI.buildQuick = function () {
   const q = $('#quick'); q.innerHTML = ''; const T = OS.TOOLS[OS.S.tool];
   const hasSize = !!T.size, hasOp = T.opacity != null;
@@ -238,40 +242,70 @@ UI.buildCtx = function () {
 };
 ['xf:start', 'xf:end', 'sel:change', 'poly:change', 'panelpick', 'hist:change'].forEach(n => OS.ev.on(n, () => UI.buildCtx()));
 
-/* ---------- 右のパネル ---------- */
-UI.tab = 'color';
+/* ---------- 右のパネル（上：いろ／下：レイヤー） ---------- */
 UI.buildRight = function () {
-  const tabs = $('#tabs'); tabs.innerHTML = '';
-  const items = [{ id: 'color', label: 'いろ', icon: 'palette' }, { id: 'layer', label: 'レイヤー', icon: 'layers' }, { id: 'brush', label: 'ブラシ', icon: 'brush' }];
-  const sg = UI.seg(items, UI.tab, id => UI.showTab(id), 'seg-tabs'); sg.id = 'tabSeg';
-  tabs.replaceWith(sg); sg.id = 'tabs';
-  const pages = $('#pages'); pages.innerHTML = '';
-  pages.append(el(`<div class="page" id="pgColor"></div>`), el(`<div class="page" id="pgLayer"></div>`), el(`<div class="page" id="pgBrush"></div>`));
-  UI.buildColorPage(); UI.buildLayerPage(); UI.buildBrushPage(); UI.showTab(UI.tab);
+  const rb = $('#rightbar'); rb.innerHTML = '';
+  rb.append(el(`<div id="colorSec" class="box colorsec"></div>`), el(`<div id="pages"><div class="page" id="pgLayer"></div></div>`));
+  UI.buildColorSec(); UI.buildLayerPage();
+  if (UI.brushPopOpen()) UI.buildBrushPage();
+  if (UI.colorPopOpen()) UI.buildColorPop();
 };
-UI.showTab = function (id) {
-  UI.tab = id; $('#tabs').set(id);
-  $('#pgColor').hidden = id !== 'color'; $('#pgLayer').hidden = id !== 'layer'; $('#pgBrush').hidden = id !== 'brush';
-  UI.layout(); OS.ev.emit('tab', id);
+UI.ensureRight = function () { if (innerWidth <= 900 && !$('#rightbar').classList.contains('open')) { $('#rightbar').classList.add('open'); UI.syncTop(); setTimeout(UI.layout, 300); } };
+
+/* --- ポップアップのパネル（色・ブラシ） --- */
+UI.floatPanel = function (id, anchorFn) {
+  let p = $('#' + id); if (p) return p;
+  p = el(`<div class="fpanel glass" id="${id}"></div>`); document.body.appendChild(p);
+  p.place = anchorFn; return p;
 };
+UI.closeFloat = function (id) { const p = $('#' + id); if (p) { p.remove(); OS.ev.emit(id + ':close'); } if (id === 'brushPop') UI.syncTools(); if (id === 'colorPop') UI.syncColor(); };
+document.addEventListener('pointerdown', e => {
+  const t = e.target;
+  if (UI.colorPopOpen() && !t.closest('#colorPop') && !t.closest('#swBig') && !t.closest('#tut')) UI.closeFloat('colorPop');
+  if (UI.brushPopOpen() && !t.closest('#brushPop') && !t.closest('#tools') && !t.closest('#tut') && !t.closest('#modal')) UI.closeFloat('brushPop');
+}, true);
+UI.colorPopOpen = () => !!$('#colorPop');
+UI.brushPopOpen = () => !!$('#brushPop');
+UI.placeFloats = function () { ['colorPop', 'brushPop'].forEach(id => { const p = $('#' + id); if (p && p.place) p.place(p); }); };
 
 /* --- いろ --- */
 OS.PAL_SIMPLE = ['#222222', '#ffffff', '#e5484d', '#ff8a3d', '#ffd23f', '#3ccf6e', '#2f9e8f', '#3d8bfd', '#6c5ce7', '#ff6fb5', '#8d6e63', '#9e9e9e'];
-OS.PAL_PRO = (() => { const a = []; const hs = [0, 20, 40, 55, 90, 140, 175, 200, 220, 260, 290, 330]; const rows = [[0.25, 1], [0.55, 1], [0.85, 0.95], [0.75, 0.7], [0.6, 0.45]]; rows.forEach(([s, v]) => hs.slice(0, 8).concat(hs.slice(8)).forEach((h, i) => { if (i < 12) a.push(OS.color.rgbToHex(...OS.color.hsvToRgb(h, s, v))); })); const g = ['#000000', '#333333', '#555555', '#777777', '#999999', '#bbbbbb', '#dddddd', '#ffffff', '#f5e6d3', '#d9b38c', '#a0785a', '#6b4a33']; return g.concat(a); })();
+OS.PAL_PRO = (() => { const a = []; const hs = [0, 20, 40, 55, 90, 140, 175, 200, 220, 260, 290, 330]; const rows = [[0.25, 1], [0.55, 1], [0.85, 0.95], [0.75, 0.7], [0.6, 0.45]]; rows.forEach(([s, v]) => hs.forEach(h => a.push(OS.color.rgbToHex(...OS.color.hsvToRgb(h, s, v))))); const g = ['#000000', '#333333', '#555555', '#777777', '#999999', '#bbbbbb', '#dddddd', '#ffffff', '#f5e6d3', '#d9b38c', '#a0785a', '#6b4a33']; return g.concat(a); })();
 UI.colSub = 'chart'; UI.palKind = 'simple'; UI.palReg = false;
-UI.buildColorPage = function () {
-  const p = $('#pgColor'); p.innerHTML = '';
-  const top = el(`<div class="box curcolor"><div class="swbig" id="swBig"></div><div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:11px;color:var(--sub)">いまの色</span><input class="hexin" id="hexIn" maxlength="7" spellcheck="false"></div></div>`);
+UI.buildColorSec = function () {
+  const p = $('#colorSec'); p.innerHTML = '';
+  const top = el(`<div class="csec"><button class="swbig" id="swBig" title="カラーチャートをひらく"><span class="swlab">${OS.icon('palette')}</span></button><div class="recent" id="recent"></div></div>`);
+  $('#swBig', top).addEventListener('click', () => { if (UI.colorPopOpen()) UI.closeFloat('colorPop'); else UI.openColorPop(); });
   p.appendChild(top);
-  const hx = $('#hexIn', top);
+  const q = el(`<div class="qpal" id="qpal"></div>`);
+  OS.PAL_SIMPLE.forEach(c => { const b = el(`<button class="sw" style="background:${c}" title="${c}"></button>`); b.addEventListener('click', () => { OS.setColor(c); OS.ev.emit('color:commit'); flash(b); }); q.appendChild(b); });
+  p.appendChild(q);
+  UI.renderRecent(); UI.syncColor();
+};
+UI.openColorPop = function () {
+  UI.closeFloat('brushPop');
+  const pop = UI.floatPanel('colorPop', p => {
+    const W = innerWidth, H = innerHeight; const sw = $('#swBig').getBoundingClientRect(); const pw = Math.min(310, W - 16);
+    p.style.width = pw + 'px';
+    const subH = OS.util.clamp(H - 220, 150, 290); const cs = $('#colSub', p); if (cs) cs.style.height = subH + 'px';
+    let x = sw.left - pw - 14; if (x < 8) x = OS.util.clamp(sw.left, 8, W - pw - 8);
+    const y = OS.util.clamp(sw.top - 6, 8, H - p.offsetHeight - 8);
+    p.style.left = x + 'px'; p.style.top = y + 'px';
+  });
+  UI.buildColorPop(); OS.ev.emit('colorPop:open');
+};
+UI.buildColorPop = function () {
+  const p = $('#colorPop'); if (!p) return; p.innerHTML = '';
+  const head = el(`<div class="row"><div class="swmini" id="swCur"></div><input class="hexin" id="hexIn" maxlength="7" spellcheck="false"><span style="flex:1"></span><button class="btn ib" id="cpClose" title="とじる">${OS.icon('close')}</button></div>`);
+  p.appendChild(head);
+  const hx = $('#hexIn', head);
   hx.addEventListener('change', () => { if (OS.color.valid(hx.value)) { OS.setColor(hx.value); OS.ev.emit('color:commit'); } else { hx.value = OS.S.color; OS.toast('#ff8800 のように入れてね'); } });
-  p.appendChild(el(`<div class="lab"><span>さいきんの色</span></div>`));
-  const rc = el(`<div class="recent" id="recent"></div>`); p.appendChild(rc);
-  const sub = OS.S.mode === 'beginner' ? [{ id: 'chart', label: 'チャート' }, { id: 'pal', label: 'パレット' }] : [{ id: 'chart', label: 'チャート' }, { id: 'pal', label: 'パレット' }, { id: 'num', label: 'すうじ' }];
-  if (!sub.some(s => s.id === UI.colSub)) UI.colSub = 'chart';
-  p.appendChild(UI.seg(sub, UI.colSub, id => { UI.colSub = id; UI.buildColorSub(); }));
-  p.appendChild(el(`<div class="fill" id="colSub"></div>`));
-  UI.renderRecent(); UI.buildColorSub(); UI.syncColor();
+  $('#cpClose', head).addEventListener('click', () => UI.closeFloat('colorPop'));
+  const sub = OS.S.mode === 'beginner' && !OS.S.forcePro ? [{ id: 'chart', label: 'チャート' }, { id: 'pal', label: 'パレット' }] : [{ id: 'chart', label: 'チャート' }, { id: 'pal', label: 'パレット' }, { id: 'num', label: 'すうじ' }];
+  if (!sub.some(x => x.id === UI.colSub)) UI.colSub = 'chart';
+  const sg = UI.seg(sub, UI.colSub, id => { UI.colSub = id; UI.buildColorSub(); }); sg.id = 'colSeg'; p.appendChild(sg);
+  p.appendChild(el(`<div id="colSub"></div>`));
+  p.place(p); UI.buildColorSub(); UI.syncColor(); requestAnimationFrame(() => p.place(p));
 };
 UI.renderRecent = function () {
   const rc = $('#recent'); if (!rc) return; rc.innerHTML = '';
@@ -285,7 +319,7 @@ UI.buildColorSub = function () {
     UI.chart = OS.ColorChart($('#chartCv', w));
     requestAnimationFrame(() => { const r = box.getBoundingClientRect(); UI.chart.resize(Math.max(120, Math.floor(Math.min(r.width, r.height)))); });
   } else if (UI.colSub === 'pal') {
-    const kinds = OS.S.mode === 'beginner' ? [{ id: 'simple', label: 'シンプル' }, { id: 'pro', label: 'プロ' }] : [{ id: 'simple', label: 'シンプル' }, { id: 'pro', label: 'プロ' }, { id: 'mine', label: 'じぶん' }];
+    const kinds = OS.S.mode === 'beginner' && !OS.S.forcePro ? [{ id: 'simple', label: 'シンプル' }, { id: 'pro', label: 'プロ' }] : [{ id: 'simple', label: 'シンプル' }, { id: 'pro', label: 'プロ' }, { id: 'mine', label: 'じぶん' }];
     if (!kinds.some(k => k.id === UI.palKind)) UI.palKind = 'simple';
     const wrap = el(`<div style="display:flex;flex-direction:column;gap:8px;height:100%"></div>`); box.appendChild(wrap);
     wrap.appendChild(UI.seg(kinds, UI.palKind, id => { UI.palKind = id; UI.palReg = false; UI.buildColorSub(); }));
@@ -297,7 +331,7 @@ UI.buildColorSub = function () {
     const grid = el(`<div class="palgrid"></div>`); area.appendChild(grid);
     colors.forEach((c, i) => {
       const b = el(`<button class="sw ${c ? '' : 'empty'}" ${c ? `style="background:${c}" title="${c}"` : ''}></button>`);
-      if (c && c === OS.S.color) b.classList.add('on');
+      if (c && c === OS.S.color) b.classList.add('sel');
       b.addEventListener('click', () => {
         if (UI.palKind === 'mine' && (UI.palReg || !c)) { OS.S.doc.palette[i] = OS.S.color; UI.palReg = false; OS.autosave.schedule(); UI.buildColorSub(); OS.toast('じぶんのパレットにとうろくしました'); return; }
         if (c) { OS.setColor(c); OS.ev.emit('color:commit'); }
@@ -323,11 +357,13 @@ UI.buildColorSub = function () {
   }
 };
 UI.syncColor = function () {
-  const c = OS.S.color; const sb = $('#swBig'); if (sb) sb.style.background = c;
+  const c = OS.S.color; const sb = $('#swBig'); if (sb) { sb.style.background = c; sb.classList.toggle('sel', UI.colorPopOpen()); }
+  const sc = $('#swCur'); if (sc) sc.style.background = c;
+  $$('#qpal .sw').forEach(b => b.classList.toggle('sel', b.title === c));
   const hx = $('#hexIn'); if (hx && document.activeElement !== hx) hx.value = c;
   if (UI.chart) UI.chart.draw();
   if (UI.colSub === 'num' && UI.numRows) UI.numRows.forEach(r => r.sync());
-  if (UI.colSub === 'pal') $$('#colSub .palgrid .sw').forEach(b => b.classList.toggle('on', b.title === c));
+  if (UI.colSub === 'pal' && UI.colorPopOpen()) $$('#colSub .palgrid .sw').forEach(b => b.classList.toggle('sel', b.title === c));
 };
 
 /* --- レイヤー --- */
@@ -336,14 +372,12 @@ UI.buildLayerPage = function () {
   const p = $('#pgLayer'); p.innerHTML = '';
   if (UI.lsettings) { UI.buildLayerSettings(p); return; }
   p.appendChild(el(`<div class="llist" id="llist"></div>`));
-  const pg = el(`<div class="pager"><button class="btn ib" id="lpPrev">${OS.icon('up')}</button><span class="pg" id="lpLabel"></span><button class="btn ib" id="lpNext">${OS.icon('down')}</button></div>`);
-  p.appendChild(pg);
-  $('#lpPrev', pg).addEventListener('click', () => { UI.lpage--; UI.renderLayers(true); });
-  $('#lpNext', pg).addEventListener('click', () => { UI.lpage++; UI.renderLayers(true); });
-  const bg = el(`<div class="bgrow">${OS.icon('bg')}<span style="flex:1">はいけい</span><button class="swm" id="bgSw" title="はいけいの色"></button><button class="btn" id="bgVis" style="height:34px;min-width:84px;font-size:12px"></button></div>`);
+  const bg = el(`<div class="bgrow"><span style="white-space:nowrap">はいけい</span><button class="swm" id="bgSw" title="はいけいを いまの色にする"></button><button class="btn ib sm" id="bgVis" title="はいけいの ひょうじ"></button><span style="flex:1"></span><button class="btn ib sm" id="lpPrev" title="まえのページ">${OS.icon('up')}</button><span class="pg" id="lpLabel"></span><button class="btn ib sm" id="lpNext" title="つぎのページ">${OS.icon('down')}</button></div>`);
   p.appendChild(bg);
+  $('#lpPrev', bg).addEventListener('click', () => { UI.lpage--; UI.renderLayers(true); });
+  $('#lpNext', bg).addEventListener('click', () => { UI.lpage++; UI.renderLayers(true); });
   $('#bgSw', bg).addEventListener('click', () => { const d = OS.S.doc; const before = OS.snapMeta(); d.bg.color = OS.S.color; d.bg.visible = true; OS.hist.push({ type: 'struct', before, after: OS.snapMeta() }); OS.dirtyAll(); UI.renderLayers(); OS.toast('はいけいを いまの色にしました'); });
-  $('#bgVis', bg).addEventListener('click', () => { const d = OS.S.doc; const before = OS.snapMeta(); d.bg.visible = !d.bg.visible; OS.hist.push({ type: 'struct', before, after: OS.snapMeta() }); OS.dirtyAll(); UI.renderLayers(); OS.ev.emit('bg:toggle', d.bg.visible); });
+  $('#bgVis', bg).addEventListener('click', () => { const d = OS.S.doc; const before = OS.snapMeta(); d.bg.visible = !d.bg.visible; OS.hist.push({ type: 'struct', before, after: OS.snapMeta() }); OS.dirtyAll(); UI.renderLayers(); OS.ev.emit('bg:toggle', d.bg.visible); OS.toast(d.bg.visible ? 'はいけいを表示しました' : 'はいけいを とうめいにしました'); });
   const bar = el(`<div class="lbar"></div>`); p.appendChild(bar);
   const btn = (icon, label, act, id) => { const b = el(`<button class="btn sq" ${id ? `id="${id}"` : ''} title="${esc(label)}">${OS.icon(icon)}<span>${esc(label)}</span></button>`); b.addEventListener('click', () => { act(); flash(b); }); bar.appendChild(b); return b; };
   const beg = OS.S.mode === 'beginner' && !OS.S.forcePro;
@@ -356,7 +390,7 @@ UI.buildLayerPage = function () {
   UI.renderLayers();
 };
 UI.renderLayers = function (keepPage) {
-  const list = $('#llist'); if (!list || UI.lsettings) { if (UI.lsettings && $('#pgLayer') && !$('#pgLayer').hidden) UI.syncLayerSettings(); return; }
+  const list = $('#llist'); if (!list || UI.lsettings) { if (UI.lsettings && $('#pgLayer')) UI.syncLayerSettings(); return; }
   const d = OS.S.doc; if (!d) return;
   const order = d.layers.slice().reverse();
   const rh = 54, gap = 6; const avail = list.clientHeight || 300; const per = Math.max(1, Math.floor((avail + gap) / (rh + gap)));
@@ -375,10 +409,10 @@ UI.renderLayers = function (keepPage) {
     $('.eye', r).addEventListener('click', () => { OS.setLayerProp('visible', !L.visible, L); OS.ev.emit('layer:eye'); });
     list.appendChild(r);
   });
-  $('#lpLabel').textContent = `${UI.lpage + 1} / ${pages}`;
+  $('#lpLabel').textContent = `${UI.lpage + 1}/${pages}`;
   $('#lpPrev').disabled = UI.lpage <= 0; $('#lpNext').disabled = UI.lpage >= pages - 1;
   const bs = $('#bgSw'), bv = $('#bgVis');
-  if (bs) { bs.style.background = d.bg.color; bv.innerHTML = d.bg.visible ? `${OS.icon('eye')}ひょうじ` : `${OS.icon('eyeoff')}とうめい`; bv.classList.toggle('on', !d.bg.visible); }
+  if (bs) { bs.style.background = d.bg.color; bv.innerHTML = OS.icon(d.bg.visible ? 'eye' : 'eyeoff'); bv.classList.toggle('off', !d.bg.visible); }
   const ci = OS.curIndex(); const n = d.layers.length;
   const set = (id, dis) => { const b = $('#' + id); if (b) b.disabled = dis; };
   set('lAdd', n >= OS.maxLayers()); set('lDup', n >= OS.maxLayers()); set('lDel', n <= 1); set('lUp', ci >= n - 1); set('lDown', ci <= 0); set('lMerge', ci <= 0);
@@ -432,12 +466,24 @@ UI.renameLayer = function () {
 
 /* --- ブラシ --- */
 UI.bsub = 'set'; UI.favMode = null;
+UI.openBrushPop = function () {
+  UI.closeFloat('colorPop');
+  UI.floatPanel('brushPop', p => {
+    const lb = $('#leftbar').getBoundingClientRect(); const W = innerWidth, H = innerHeight; const pw = Math.min(300, W - 16);
+    p.style.width = pw + 'px'; let x = lb.right + 8; if (x + pw > W - 8) x = W - pw - 8;
+    p.style.left = x + 'px'; p.style.top = OS.util.clamp(lb.top, 8, Math.max(8, H - p.offsetHeight - 8)) + 'px'; p.style.maxHeight = (H - 16) + 'px';
+  });
+  UI.buildBrushPage(); OS.ev.emit('brushPop:open'); UI.syncTools();
+};
 UI.buildBrushPage = function () {
-  const p = $('#pgBrush'); if (!p) return; p.innerHTML = '';
+  const p = $('#brushPop'); if (!p) return; p.innerHTML = '';
+  const hd = el(`<div class="row"><span style="flex:1;font-size:12px;color:var(--sub)">ブラシのせってい（道具をもう一度おすと とじる）</span><button class="btn ib" id="bpClose" title="とじる">${OS.icon('close')}</button></div>`);
+  $('#bpClose', hd).addEventListener('click', () => UI.closeFloat('brushPop')); p.appendChild(hd);
+  requestAnimationFrame(() => p.place && p.place(p));
   const hasFav = OS.feat('fav');
   if (!hasFav) UI.bsub = 'set';
   if (hasFav) p.appendChild(UI.seg([{ id: 'set', label: 'せってい', icon: 'gear' }, { id: 'fav', label: 'おきにいり', icon: 'star' }], UI.bsub, id => { UI.bsub = id; UI.buildBrushPage(); }));
-  if (UI.bsub === 'fav') { UI.buildFav(p); return; }
+  if (UI.bsub === 'fav') { UI.buildFav(p); requestAnimationFrame(() => p.place && p.place(p)); return; }
   const t = OS.S.tool, T = OS.TOOLS[t]; const pro = OS.S.mode === 'pro' || OS.S.forcePro;
   p.appendChild(el(`<div class="row" style="gap:8px;padding:2px 4px">${OS.icon(T.icon)}<b style="font-size:15px">${esc(T.name)}</b></div>`));
   if (t === 'fill') { p.appendChild(el(`<div class="lab"><span>どこを見てぬる？</span></div>`)); p.appendChild(UI.seg([{ id: 'layer', label: 'このレイヤー' }, { id: 'all', label: 'ぜんぶのレイヤー' }], T.ref, v => { T.ref = v; UI.saveSettings(); })); }
@@ -618,7 +664,7 @@ UI.confirmNew = function (make) {
   $('#cnSave', c).addEventListener('click', async () => { await OS.saveProjectFile(); c.remove(); backup.style.display = ''; make(); });
   $('#cnGo', c).addEventListener('click', () => { c.remove(); backup.style.display = ''; make(); });
 };
-UI.afterDocChange = function () { UI.lsettings = false; UI.buildRight(); UI.syncTop(); UI.syncStatus(); UI.buildCtx(); };
+UI.afterDocChange = function () { UI.lsettings = false; UI.closeFloat('colorPop'); UI.closeFloat('brushPop'); UI.buildRight(); UI.syncTop(); UI.syncStatus(); UI.buildCtx(); };
 
 /* ---------- モード ---------- */
 UI.fpage = 0;
@@ -717,6 +763,7 @@ UI.layout = function () {
   $$('#tools .lbl').forEach(l => l.style.display = s < 46 ? 'none' : '');
   if (OS.screen.cv) OS.resizeScreen();
   UI.renderLayers(true);
-  if (UI.colSub && $('#colSub') && !$('#pgColor').hidden) { const box = $('#colSub'); if (UI.chart) { const r = box.getBoundingClientRect(); if (r.width > 0) UI.chart.resize(Math.max(120, Math.floor(Math.min(r.width, r.height)))); } }
+  UI.placeFloats();
+  if (UI.chart && $('#colSub')) { const r = $('#colSub').getBoundingClientRect(); if (r.width > 0) UI.chart.resize(Math.max(120, Math.floor(Math.min(r.width, r.height)))); }
   UI.clampRef(); UI.syncTop();
 };

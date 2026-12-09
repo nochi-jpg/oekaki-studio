@@ -11,8 +11,7 @@
     star(L) { const c = L.ctx; c.fillStyle = '#6c5ce7'; c.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 90 : 220, a = -Math.PI / 2 + i * Math.PI / 5; c.lineTo(360 + Math.cos(a) * r, 520 + Math.sin(a) * r); } c.closePath(); c.fill(); }
   };
   const tool = t => `#tools [data-tool="${t}"]`;
-  const tab = id => `#tabs button[data-id="${id}"]`;
-  const ensureTab = id => { if (innerWidth <= 900) $('#rightbar').classList.add('open'); if (UI.tab !== id) UI.showTab(id); };
+  const ensureRight = () => UI.ensureRight();
   const ev = (name, chk) => ({ name, chk });
   // 履歴に残る形で下絵をかく
   const histDraw = (fn) => { const L = OS.cur(); OS.beginPx(L); fn(L); OS.endPx(L, { x: 0, y: 0, w: OS.S.doc.w, h: OS.S.doc.h }); };
@@ -31,8 +30,9 @@
       { tx: '「すすむ」をおすと、もどしたことをやりなおせるよ。', target: '#bRedo', wait: ev('redo') }
     ] },
     { id: 'c3', title: '色をえらぶ', setup: () => sketch.colors(OS.cur()), steps: [
-      { tx: '右の「いろ」タブをひらこう。', target: tab('color'), setup: () => { if (innerWidth <= 900) $('#rightbar').classList.add('open'); UI.showTab('layer'); }, wait: ev('tab', t => t === 'color') },
-      { tx: 'カラーチャートで色をえらぼう。外のわで「色あい」、中の四角で「あかるさ・あざやかさ」がかわるよ。', target: '#chartCv', setup: () => { ensureTab('color'); UI.colSub = 'chart'; UI.buildColorPage(); }, wait: ev('color:commit') },
+      { tx: '右上の「いまの色」をタップすると、カラーチャートがひらくよ。', target: '#swBig', setup: () => { ensureRight(); UI.closeFloat('colorPop'); UI.colSub = 'chart'; }, wait: ev('colorPop:open') },
+      { tx: 'カラーチャートで色をえらぼう。外のわで「色あい」、中の四角で「あかるさ・あざやかさ」がかわるよ。', target: '#chartCv', setup: () => { if (!UI.colorPopOpen()) UI.openColorPop(); else if (UI.colSub !== 'chart') { UI.colSub = 'chart'; UI.buildColorPop(); } }, wait: ev('color:commit') },
+      { tx: '右上の小さな色をタップしても、すぐに色をかえられるよ。どれかおしてみよう。', target: '#qpal', setup: () => { UI.closeFloat('colorPop'); ensureRight(); }, wait: ev('color:commit') },
       { tx: '「スポイト」をえらぼう。', target: tool('picker'), wait: ev('tool', t => t === 'picker') },
       { tx: 'キャンバスの まるをタップしてみよう。その色がとれるよ。', target: '#stagewrap', wait: ev('pick') }
     ] },
@@ -40,22 +40,21 @@
       { tx: '「バケツ」をえらぼう。', target: tool('fill'), setup: () => OS.setTool('pen'), wait: ev('tool', t => t === 'fill') },
       { tx: 'まるの中をタップして、ぬってみよう。', target: '#stagewrap', wait: ev('fill') },
       { tx: '四角の中もぬってみよう。色をかえてからでもいいよ。', target: '#stagewrap', wait: ev('fill') },
-      { tx: '右の「ブラシ」タブで、バケツのせってい（どこまでぬるか）をかえられるよ。ひらいてみよう。', target: tab('brush'), setup: () => { if (innerWidth <= 900) $('#rightbar').classList.add('open'); }, wait: ev('tab', t => t === 'brush') }
+      { tx: 'えらんでいる道具を もう一度おすと、せってい（どこまでぬるか など）が出るよ。バケツをもう一度おしてみよう。', target: tool('fill'), setup: () => UI.closeFloat('brushPop'), wait: ev('brushPop:open') }
     ] },
     { id: 'c5', title: 'レイヤー', setup: () => sketch.ball(OS.cur()), steps: [
-      { tx: 'レイヤーは「すきとおった紙」。かさねて絵をつくるよ。右の「レイヤー」タブをひらこう。', target: tab('layer'), setup: () => { if (innerWidth <= 900) $('#rightbar').classList.add('open'); UI.showTab('color'); }, wait: ev('tab', t => t === 'layer') },
-      { tx: '「ついか」で、あたらしいレイヤーをつくろう。', target: '#lAdd', setup: () => ensureTab('layer'), wait: ev('layer:add') },
+      { tx: 'レイヤーは「すきとおった紙」。かさねて絵をつくるよ。右下の「ついか」で、あたらしいレイヤーをつくろう。', target: '#lAdd', setup: () => { ensureRight(); if (UI.lsettings) { UI.lsettings = false; UI.buildLayerPage(); } }, wait: ev('layer:add') },
       { tx: 'あたらしいレイヤーに、ペンでかいてみよう。下のオレンジの まるは よごれないよ。', target: '#stagewrap', setup: () => { if (!OS.BRUSHLIKE.includes(OS.S.tool) || OS.S.tool === 'eraser' || OS.S.tool === 'blur') OS.setTool('pen'); }, wait: ev('stroke:end') },
-      { tx: '目のマークをおすと、レイヤーをかくせるよ。', target: '#llist .lrow.on .eye', setup: () => ensureTab('layer'), wait: ev('layer:eye') },
+      { tx: '目のマークをおすと、レイヤーをかくせるよ。', target: '#llist .lrow.on .eye', setup: () => ensureRight(), wait: ev('layer:eye') },
       { tx: 'もう一度おして、見えるようにもどそう。', target: '#llist .lrow.on .eye', wait: ev('layer:eye', () => OS.cur().visible) },
-      { tx: '「せってい」をひらこう。', target: '#lSet', setup: () => { ensureTab('layer'); if (UI.lsettings) { UI.lsettings = false; UI.buildLayerPage(); } }, wait: ev('layer:settings') },
+      { tx: '「せってい」をひらこう。', target: '#lSet', setup: () => { ensureRight(); if (UI.lsettings) { UI.lsettings = false; UI.buildLayerPage(); } }, wait: ev('layer:settings') },
       { tx: '「ふとうめいど」を動かすと、レイヤーがうすくなるよ。', target: '#lsOp', wait: ev('layer:prop', d => d.k === 'opacity') }
     ] },
     { id: 'c6', title: 'クリッピングと乗算', pro: true, setup: () => { sketch.ball(OS.cur()); OS.addLayer(); OS.hist.clear(); UI.renderLayers(); }, steps: [
-      { tx: 'いま、オレンジの まるの上に あたらしいレイヤーがあるよ。「せってい」をひらこう。', target: '#lSet', setup: () => { ensureTab('layer'); if (UI.lsettings) { UI.lsettings = false; UI.buildLayerPage(); } }, wait: ev('layer:settings') },
+      { tx: 'いま、オレンジの まるの上に あたらしいレイヤーがあるよ。「せってい」をひらこう。', target: '#lSet', setup: () => { ensureRight(); if (UI.lsettings) { UI.lsettings = false; UI.buildLayerPage(); } }, wait: ev('layer:settings') },
       { tx: '「クリッピング」をオンにしよう。下のレイヤーの形からはみださなくなるよ。', target: '#lsClip', wait: ev('layer:prop', d => d.k === 'clip' && d.v) },
       { tx: 'ペンで、まるから はみ出すように かいてみよう。はみ出さないね！', target: '#stagewrap', setup: () => { OS.setTool('pen'); OS.TOOLS.pen.size = Math.max(OS.TOOLS.pen.size, 40); OS.setColor('#3d8bfd'); OS.ev.emit('toolset'); }, wait: ev('stroke:end') },
-      { tx: 'ごうせいモードを「じょうざん」にしよう。下の色とまざって、かげのようになるよ。', target: '#lsBlend [data-b="multiply"]', setup: () => { ensureTab('layer'); if (!UI.lsettings) { UI.lsettings = true; UI.buildLayerPage(); } }, wait: ev('layer:prop', d => d.k === 'blend' && d.v === 'multiply') },
+      { tx: 'ごうせいモードを「じょうざん」にしよう。下の色とまざって、かげのようになるよ。', target: '#lsBlend [data-b="multiply"]', setup: () => { ensureRight(); if (!UI.lsettings) { UI.lsettings = true; UI.buildLayerPage(); } }, wait: ev('layer:prop', d => d.k === 'blend' && d.v === 'multiply') },
       { tx: 'かげは「じょうざん」、光は「スクリーン」や「かさん」がべんり。おぼえておこう。', target: null, next: true }
     ] },
     { id: 'c7', title: '選択範囲と変形', pro: true, setup: () => sketch.star(OS.cur()), steps: [
@@ -90,7 +89,7 @@
     UI.closeModal(); UI.closePop();
     if (OS.S.xf) OS.commitXf(); if (OS.polyDraft) OS.polyCancel();
     const S = OS.S;
-    T.saved = { doc: S.doc, curId: S.curId, comp: OS.comp, buf: OS.buf, backup: OS.backup, hist: OS.hist.getState(), view: { ...OS.view }, tool: S.tool, color: S.color, sel: S.sel, ruler: { ...S.ruler, line: S.ruler.line ? { ...S.ruler.line } : null }, tools: JSON.parse(JSON.stringify(OS.TOOLS)), tab: UI.tab, lsettings: UI.lsettings, ref: !$('#refwin').hidden, palm: S.palmReject, rightOpen: $('#rightbar').classList.contains('open') };
+    T.saved = { doc: S.doc, curId: S.curId, comp: OS.comp, buf: OS.buf, backup: OS.backup, hist: OS.hist.getState(), view: { ...OS.view }, tool: S.tool, color: S.color, sel: S.sel, ruler: { ...S.ruler, line: S.ruler.line ? { ...S.ruler.line } : null }, tools: JSON.parse(JSON.stringify(OS.TOOLS)), lsettings: UI.lsettings, ref: !$('#refwin').hidden, palm: S.palmReject, rightOpen: $('#rightbar').classList.contains('open') };
     S.tutorial = true; S.forcePro = !!ch.pro;
     OS.newDoc(1080, 1080, { name: 'れんしゅう' }); S.ruler.type = 'none'; S.palmReject = T.saved.palm; OS.view.flip = false;
     $('#refwin').hidden = true;
@@ -105,14 +104,14 @@
     const a = T.active; if (!a) return;
     if (T.off) T.off(); T.off = null; clearTimeout(T.timer);
     if (OS.S.xf) OS.cancelXf(); if (OS.polyDraft) OS.polyCancel(); OS.S.stroke = null; OS.pickPanel = false;
-    UI.closeModal(); UI.closePop();
+    UI.closeModal(); UI.closePop(); UI.closeFloat('colorPop'); UI.closeFloat('brushPop');
     const s = T.saved, S = OS.S;
     S.doc = s.doc; S.curId = s.curId; OS.comp = s.comp; OS.compCtx = s.comp.getContext('2d'); OS.buf = s.buf; OS.bufCtx = s.buf.getContext('2d'); OS.backup = s.backup; OS.backupCtx = s.backup.getContext('2d');
     OS.hist.setState(s.hist); Object.assign(OS.view, s.view); S.tool = s.tool; S.sel = s.sel; Object.assign(S.ruler, s.ruler);
     Object.keys(s.tools).forEach(k => Object.assign(OS.TOOLS[k], s.tools[k])); S.palmReject = s.palm;
     S.tutorial = false; S.forcePro = false; OS.setColor(s.color, { noRecent: true });
     $('#refwin').hidden = !s.ref; $('#rightbar').classList.toggle('open', s.rightOpen);
-    UI.tab = s.tab; UI.lsettings = false;
+    UI.lsettings = false;
     T.active = null; $('#tut').hidden = true; $('#tut').innerHTML = ''; window.removeEventListener('resize', T.place);
     UI.refreshMode(); UI.afterDocChange(); OS.dirtyAll(); OS.needScreen = true; UI.saveSettings();
     if (completed) { setCleared(a.ch.id); UI.openHelp(); OS.toast('「' + a.ch.title + '」クリア！'); }
