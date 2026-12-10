@@ -575,13 +575,20 @@ UI.openMenu = function () {
   it('info', 'このアプリについて', () => UI.openAbout(), true, 'mAbout');
   UI.modal('メニュー', 'menu', body); OS.ev.emit('menu:open');
 };
-UI.saveProject = function () { OS.saveProjectFile(); OS.toast('作品ファイルをほぞんしました（ダウンロード）'); };
+UI.saveProject = function () { OS.saveProjectFile(); };
+// ダウンロードできないとき：画像を右クリック（長おし）でほぞんしてもらう
+UI.saveByImage = function (blob, name, opt = {}) {
+  const url = URL.createObjectURL(blob);
+  const body = el(`<div style="display:flex;flex-direction:column;gap:10px"><p>${opt.project ? 'この画像が<b>作品ファイル</b>です。レイヤーもいっしょに入っています。' : ''}画像の上で<b>右クリック</b>（タッチなら<b>長おし</b>）して、「<b>名前を付けて画像を保存</b>」をえらんでね。</p><div class="savepv"><img alt="${esc(name)}"></div><p style="font-size:11px">${opt.project ? 'つづきをかくときは、メニューの「作品ファイルをひらく」で この画像をえらびます。' : 'ファイル名のれい：' + esc(name)}</p></div>`);
+  const img = $('img', body); img.src = url;
+  UI.modal(opt.project ? '作品ファイルをほぞん' : 'PNGをほぞん', 'save', body, [{ label: 'とじる', act: () => { UI.closeModal(); setTimeout(() => URL.revokeObjectURL(url), 1000); } }], { width: 560 });
+};
 UI.pickImage = function (cb) {
   const f = $('#fileImg'); f.value = ''; f.onchange = () => { const file = f.files[0]; if (file) OS.loadImageFile(file, cb); }; f.click();
 };
 UI.openExport = function () {
   const body = el(`<div style="display:flex;flex-direction:column;gap:8px"></div>`);
-  const it = (icon, label, sub, kind) => { const b = el(`<button class="mitem" style="height:64px" id="ex_${kind}">${OS.icon(icon)}<span style="display:flex;flex-direction:column;gap:3px"><b>${esc(label)}</b><small style="color:var(--sub);font-size:11px">${esc(sub)}</small></span></button>`); b.addEventListener('click', () => { UI.closeModal(); OS.exportPNG(kind); if (!OS.S.tutorial) OS.toast('PNGをほぞんしました（ダウンロード）'); }); body.appendChild(b); };
+  const it = (icon, label, sub, kind) => { const b = el(`<button class="mitem" style="height:64px" id="ex_${kind}">${OS.icon(icon)}<span style="display:flex;flex-direction:column;gap:3px"><b>${esc(label)}</b><small style="color:var(--sub);font-size:11px">${esc(sub)}</small></span></button>`); b.addEventListener('click', () => { UI.closeModal(); OS.exportPNG(kind); }); body.appendChild(b); };
   it('bg', 'とうめいPNG', 'はいけいなし。スライドなどの そざいに', 'clear');
   it('image', 'はいけいつきPNG', 'はいけいの色もいっしょに', 'bg');
   it('layers', 'このレイヤーだけ（とうめい）', '「' + OS.cur().name + '」だけを書き出す', 'layer');

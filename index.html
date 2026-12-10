@@ -272,6 +272,10 @@ button.swbig.sel{box-shadow:0 0 0 3px #fff,0 0 0 5px #ff6f50}
 .lbar .btn.sq{height:46px}
 .tool.on::after{content:"";position:absolute;right:4px;bottom:4px;border-style:solid;border-width:0 0 7px 7px;border-color:transparent transparent rgba(255,255,255,.95) transparent}
 .tool.open{box-shadow:0 0 0 2px #fff,0 0 0 4px rgba(90,92,255,.55),0 6px 16px rgba(255,100,80,.35)!important}
+
+/* ---- 画像でほぞん（Canva版） ---- */
+.savepv{max-height:min(46vh,360px);border-radius:12px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0/16px 16px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:6px}
+.savepv img{max-width:100%;max-height:calc(min(46vh,360px) - 12px);display:block;box-shadow:0 2px 10px rgba(0,0,0,.15);touch-action:auto;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;pointer-events:auto}
 </style>
 </head>
 <body>
@@ -297,7 +301,7 @@ button.swbig.sel{box-shadow:0 0 0 3px #fff,0 0 0 5px #ff6f50}
   <div id="modal" hidden></div>
   <div id="tut" hidden></div>
   <input type="file" id="fileImg" accept="image/*" hidden>
-  <input type="file" id="fileProj" accept=".oekaki,application/json" hidden>
+  <input type="file" id="fileProj" accept=".oekaki,.png,application/json,image/png" hidden>
 </div>
 <script>/*! perfect-freehand 1.2.3 | MIT License | Copyright (c) 2021 Stephen Ruiz Ltd */
 var PF=(function(){
@@ -1669,27 +1673,78 @@ OS.loadAutosave = async function () {
 };
 
 /* ---- ダウンロード ---- */
-OS.download = function (blob, name) {
+// Canva のサイトなど、ほかのページの中（iframe）で動いているときはダウンロードが止められることがある
+OS.inFrame = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
+OS.download = function (blob, name, opt = {}) {
   if (OS.S.tutorial) { OS.toast('れんしゅう中なので、ほぞんはしません'); return; }
+  if (OS.inFrame) { UI.saveByImage(blob, name, opt); return; }
   const a = document.createElement('a'); const url = URL.createObjectURL(blob);
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+  if (opt.toast) OS.toast(opt.toast);
 };
 const safeName = n => (n || 'さくひん').replace(/[\\/:*?"<>|]/g, '').slice(0, 40) || 'さくひん';
 const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
+
+/* ---- PNG の中に作品データを入れる（Canva 版の作品ファイル） ---- */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return b => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = t[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }; })();
+const CHUNK = 'osDa';
+async function deflate(bytes) {
+  if (!window.CompressionStream) return { z: false, b: bytes };
+  const s = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
+  return { z: true, b: new Uint8Array(await new Response(s).arrayBuffer()) };
+}
+async function inflate(bytes) { const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate')); return new Uint8Array(await new Response(s).arrayBuffer()); }
+OS.pngWithData = async function (pngBlob, text) {
+  const png = new Uint8Array(await pngBlob.arrayBuffer());
+  const { z, b } = await deflate(new TextEncoder().encode(text));
+  const data = new Uint8Array(b.length + 1); data[0] = z ? 1 : 0; data.set(b, 1);
+  const type = new TextEncoder().encode(CHUNK);
+  const chunk = new Uint8Array(12 + data.length); const dv = new DataView(chunk.buffer);
+  dv.setUint32(0, data.length); chunk.set(type, 4); chunk.set(data, 8);
+  const crcIn = new Uint8Array(4 + data.length); crcIn.set(type, 0); crcIn.set(data, 4); dv.setUint32(8 + data.length, CRC(crcIn));
+  const iend = png.length - 12; // IEND の前に入れる
+  const out = new Uint8Array(png.length + chunk.length); out.set(png.subarray(0, iend), 0); out.set(chunk, iend); out.set(png.subarray(iend), iend + chunk.length);
+  return new Blob([out], { type: 'image/png' });
+};
+OS.dataFromPng = async function (buf) {
+  const u = new Uint8Array(buf); const dv = new DataView(buf);
+  if (u.length < 8 || u[0] !== 0x89 || u[1] !== 0x50) return null;
+  let p = 8;
+  while (p + 12 <= u.length) {
+    const len = dv.getUint32(p); const type = String.fromCharCode(u[p + 4], u[p + 5], u[p + 6], u[p + 7]);
+    if (type === CHUNK) { const d = u.subarray(p + 8, p + 8 + len); const body = d[0] === 1 ? await inflate(d.subarray(1)) : d.subarray(1); return new TextDecoder().decode(body); }
+    if (type === 'IEND') break; p += 12 + len;
+  }
+  return null;
+};
+
 OS.saveProjectFile = async function () {
   if (OS.S.xf) OS.commitXf();
-  const data = await OS.serialize(true);
-  OS.download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `${safeName(OS.S.doc.name)}-${stamp()}.oekaki`);
+  const data = await OS.serialize(true); const json = JSON.stringify(data);
+  const name = `${safeName(OS.S.doc.name)}-${stamp()}`;
+  if (OS.inFrame) {
+    // 見本の絵（さいだい1024px）に作品データを入れたPNGにする
+    const d = OS.S.doc; const s = Math.min(1, 1024 / Math.max(d.w, d.h)); const flat = OS.renderFlat({ bg: true });
+    const pv = OS.util.mk(d.w * s, d.h * s); const x = pv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(flat, 0, 0, pv.width, pv.height);
+    const b = await OS.pngWithData(await toBlob(pv), json);
+    OS.download(b, name + '-さくひん.png', { project: true });
+  } else OS.download(new Blob([json], { type: 'application/json' }), name + '.oekaki', { toast: '作品ファイルをほぞんしました（ダウンロード）' });
   OS.ev.emit('project:save');
 };
 OS.openProjectFile = function (file) {
   const r = new FileReader();
   r.onload = async () => {
-    try { const data = JSON.parse(r.result); await OS.deserialize(data); OS.autosave.schedule(); OS.toast('作品をひらきました'); OS.ev.emit('project:open'); }
-    catch (e) { OS.toast('このファイルはひらけませんでした'); }
+    try {
+      const buf = r.result; let text = await OS.dataFromPng(buf);
+      if (text == null) {
+        const u = new Uint8Array(buf); if (u[0] === 0x89 && u[1] === 0x50) { OS.toast('この画像は作品ファイルではありません（絵は「画像をとりこむ」で入れられます）'); return; }
+        text = new TextDecoder().decode(u);
+      }
+      await OS.deserialize(JSON.parse(text)); OS.autosave.schedule(); UI.afterDocChange(); OS.toast('作品をひらきました'); OS.ev.emit('project:open');
+    } catch (e) { console.warn(e); OS.toast('このファイルはひらけませんでした'); }
   };
-  r.readAsText(file);
+  r.readAsArrayBuffer(file);
 };
 OS.exportPNG = async function (kind) {
   if (OS.S.xf) OS.commitXf();
@@ -1699,7 +1754,7 @@ OS.exportPNG = async function (kind) {
   else cv = OS.renderFlat({ bg: false, only: OS.S.curId });
   const b = await toBlob(cv);
   const suffix = kind === 'clear' ? 'とうめい' : kind === 'bg' ? 'はいけい' : 'レイヤー';
-  OS.download(b, `${safeName(OS.S.doc.name)}-${suffix}-${stamp()}.png`);
+  OS.download(b, `${safeName(OS.S.doc.name)}-${suffix}-${stamp()}.png`, { toast: 'PNGをほぞんしました（ダウンロード）' });
   OS.ev.emit('export', kind);
 };
 
@@ -2353,13 +2408,20 @@ UI.openMenu = function () {
   it('info', 'このアプリについて', () => UI.openAbout(), true, 'mAbout');
   UI.modal('メニュー', 'menu', body); OS.ev.emit('menu:open');
 };
-UI.saveProject = function () { OS.saveProjectFile(); OS.toast('作品ファイルをほぞんしました（ダウンロード）'); };
+UI.saveProject = function () { OS.saveProjectFile(); };
+// ダウンロードできないとき：画像を右クリック（長おし）でほぞんしてもらう
+UI.saveByImage = function (blob, name, opt = {}) {
+  const url = URL.createObjectURL(blob);
+  const body = el(`<div style="display:flex;flex-direction:column;gap:10px"><p>${opt.project ? 'この画像が<b>作品ファイル</b>です。レイヤーもいっしょに入っています。' : ''}画像の上で<b>右クリック</b>（タッチなら<b>長おし</b>）して、「<b>名前を付けて画像を保存</b>」をえらんでね。</p><div class="savepv"><img alt="${esc(name)}"></div><p style="font-size:11px">${opt.project ? 'つづきをかくときは、メニューの「作品ファイルをひらく」で この画像をえらびます。' : 'ファイル名のれい：' + esc(name)}</p></div>`);
+  const img = $('img', body); img.src = url;
+  UI.modal(opt.project ? '作品ファイルをほぞん' : 'PNGをほぞん', 'save', body, [{ label: 'とじる', act: () => { UI.closeModal(); setTimeout(() => URL.revokeObjectURL(url), 1000); } }], { width: 560 });
+};
 UI.pickImage = function (cb) {
   const f = $('#fileImg'); f.value = ''; f.onchange = () => { const file = f.files[0]; if (file) OS.loadImageFile(file, cb); }; f.click();
 };
 UI.openExport = function () {
   const body = el(`<div style="display:flex;flex-direction:column;gap:8px"></div>`);
-  const it = (icon, label, sub, kind) => { const b = el(`<button class="mitem" style="height:64px" id="ex_${kind}">${OS.icon(icon)}<span style="display:flex;flex-direction:column;gap:3px"><b>${esc(label)}</b><small style="color:var(--sub);font-size:11px">${esc(sub)}</small></span></button>`); b.addEventListener('click', () => { UI.closeModal(); OS.exportPNG(kind); if (!OS.S.tutorial) OS.toast('PNGをほぞんしました（ダウンロード）'); }); body.appendChild(b); };
+  const it = (icon, label, sub, kind) => { const b = el(`<button class="mitem" style="height:64px" id="ex_${kind}">${OS.icon(icon)}<span style="display:flex;flex-direction:column;gap:3px"><b>${esc(label)}</b><small style="color:var(--sub);font-size:11px">${esc(sub)}</small></span></button>`); b.addEventListener('click', () => { UI.closeModal(); OS.exportPNG(kind); }); body.appendChild(b); };
   it('bg', 'とうめいPNG', 'はいけいなし。スライドなどの そざいに', 'clear');
   it('image', 'はいけいつきPNG', 'はいけいの色もいっしょに', 'bg');
   it('layers', 'このレイヤーだけ（とうめい）', '「' + OS.cur().name + '」だけを書き出す', 'layer');
