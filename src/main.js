@@ -25,7 +25,7 @@
     OS.autosave.schedule();
     if (!OS.store.get('welcomed', false)) {
       OS.store.set('welcomed', true);
-      UI.modal('ようこそ！', 'star', `<p>Oekaki-Studio（おえかきすたじお）へようこそ。<br>はじめてなら「つかいかた」のチュートリアルで、そうさをためしてみよう。</p>`, [{ label: 'あとで', act: UI.closeModal }, { label: 'あたらしくつくる', act: () => UI.openNew(false) }, { label: 'チュートリアル', pri: true, act: () => UI.openHelp() }]);
+      UI.firstMode(() => UI.modal('ようこそ！', 'star', `<p>Oekaki-Studio（おえかきすたじお）へようこそ。<br>はじめてなら「つかいかた」のチュートリアルで、そうさをためしてみよう。</p>`, [{ label: 'あとで', act: UI.closeModal }, { label: 'あたらしくつくる', act: () => UI.openNew(false) }, { label: 'チュートリアル', pri: true, act: () => UI.openHelp() }]));
     }
   }
   OS.ready = true; OS.ev.emit('ready');

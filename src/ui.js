@@ -700,9 +700,19 @@ UI.openMode = function () {
   draw();
   UI.modal('モード', 'mode', body, null, { width: 560 });
 };
-UI.setMode = function (m) {
+// はじめて起動したとき：どちらのモードをつかうか聞く
+UI.firstMode = function (next) {
+  const body = el(`<div style="display:flex;flex-direction:column;gap:10px"><p>どちらのモードでつかう？（あとから上の「モード」でかえられます）</p><div class="row" style="gap:10px;align-items:stretch"></div></div>`);
+  const row = $('.row', body);
+  const card = (id, title, sub, icon) => { const b = el(`<button class="mitem" id="fm_${id}" style="flex:1;height:112px;flex-direction:column;justify-content:center;align-items:flex-start;gap:6px"><span style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px">${OS.icon(icon)}${esc(title)}</span><small style="font-size:12px;line-height:1.6;color:var(--sub)">${sub}</small></button>`); b.addEventListener('click', () => { flash(b); UI.setMode(id, true); UI.closeModal(); next && next(); }); row.appendChild(b); };
+  card('beginner', 'しょしんしゃモード', 'はじめての人むけ。<br>ペン・けしゴム・バケツ・スポイトだけ', 'pen');
+  card('pro', 'プロモード', 'なれている人むけ。<br>レイヤーやせんたくなど ぜんぶの機能', 'star');
+  UI.modal('モードをえらんでね', 'mode', body, [], { width: 560, sticky: true });
+  $('#modal .foot').style.display = 'none';
+};
+UI.setMode = function (m, quiet) {
   if (OS.S.mode === m) return; OS.S.mode = m; UI.saveSettings(); UI.refreshMode(); OS.ev.emit('mode', m);
-  OS.toast(m === 'pro' ? 'プロモードにしました' : 'しょしんしゃモードにしました');
+  if (!quiet) OS.toast(m === 'pro' ? 'プロモードにしました' : 'しょしんしゃモードにしました');
 };
 UI.refreshMode = function () {
   if (!OS.feat(OS.S.tool)) OS.setTool('pen');
